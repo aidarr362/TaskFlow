@@ -1,0 +1,18 @@
+{% load i18n static %}
+{% get_current_language as CURRENT_LANGUAGE %}
+<!doctype html>
+<html lang="{{ CURRENT_LANGUAGE }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f6f8">
+  <title>{% block title %}TaskFlow{% endblock %}</title>
+  <link rel="icon" href="{% static 'mark.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'taskflow.css' %}">
+  <script src="{% static 'icons.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

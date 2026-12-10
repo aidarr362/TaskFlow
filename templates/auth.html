@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% if register %}{% translate "Создание аккаунта" %}{% else %}{% translate "Вход" %}{% endif %} · TaskFlow{% endblock %}
+{% block body %}
+<main class="auth-layout">
+  <section class="auth-main">
+    <div class="auth-header">
+    <a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true"></span>TaskFlow<span class="brand-dot">.</span></a>
+    {% include "language.html" %}
+    </div>
+    <div class="auth-card">
+      <span class="auth-icon" data-icon="{% if register %}user{% else %}arrow{% endif %}"></span>
+      <h1>{% if register %}{% translate "Создайте аккаунт" %}{% else %}{% translate "С возвращением" %}{% endif %}</h1>
+      <p>{% if register %}{% translate "Создайте своё рабочее пространство." %}{% else %}{% translate "Войдите, чтобы открыть доску задач." %}{% endif %}</p>
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <label>{% translate "Имя пользователя" %}<input name="username" autocomplete="username" required maxlength="150" placeholder="{% translate "Введите имя пользователя" %}" value="{% if register %}{{ entered.username|default:'' }}{% else %}{{ form.username.value|default_if_none:'' }}{% endif %}"></label>
+        {% if register %}<label>{% translate "Электронная почта" %}<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com" value="{{ entered.email|default:'' }}"></label>{% endif %}
+        <label>{% translate "Пароль" %}<input type="password" name="password" required autocomplete="{% if register %}new-password{% else %}current-password{% endif %}" placeholder="{% translate "Введите пароль" %}"></label>
+        {% if form.errors or errors %}
+          <div class="form-error" role="alert">
+            {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+            {% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}
+            {% for field, messages in errors.items %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endfor %}
+          </div>
+        {% endif %}
+        <button type="submit" class="button primary">{% if register %}{% translate "Создать аккаунт" %}{% else %}{% translate "Войти в TaskFlow" %}{% endif %}<span data-icon="arrow"></span></button>
+      </form>
+      <p class="auth-switch">{% if register %}{% translate "Уже есть аккаунт?" %} <a href="{% url 'login' %}">{% translate "Войти" %}</a>{% else %}{% translate "Впервые здесь?" %} <a href="{% url 'signup' %}">{% translate "Создать аккаунт" %}</a>{% endif %}</p>
+    </div>
+    <div class="auth-footer">TaskFlow <span>{% translate "Управление проектами и задачами" %}</span></div>
+  </section>
+  <aside class="auth-art" aria-hidden="true">
+    <div class="auth-art-copy"><span class="brand-mark"></span><h2>{% translate "Ваши проекты." %}<br>{% translate "Ваши задачи." %}</h2></div>
+    <div class="auth-board-art">
+      <div><i></i><b></b><b></b><b></b></div>
+      <div><i></i><b></b><b></b></div>
+      <div><i></i><b></b><b></b></div>
+    </div>
+  </aside>
+</main>
+{% endblock %}

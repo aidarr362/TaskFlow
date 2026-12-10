@@ -1,0 +1,8 @@
+{% load i18n %}
+{% get_current_language as active_language %}
+<form class="language-picker" method="post" action="{% url 'set_language' %}" aria-label="{% translate 'Язык интерфейса' %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button type="submit" name="language" value="kk" lang="kk" aria-label="Қазақша" title="Қазақша" aria-pressed="{% if active_language == 'kk' %}true{% else %}false{% endif %}"><span class="language-full">Қазақша</span><span class="language-short" aria-hidden="true">ҚАЗ</span></button>
+  <button type="submit" name="language" value="ru" lang="ru" aria-label="Русский" title="Русский" aria-pressed="{% if active_language == 'ru' %}true{% else %}false{% endif %}"><span class="language-full">Русский</span><span class="language-short" aria-hidden="true">РУС</span></button>
+</form>
