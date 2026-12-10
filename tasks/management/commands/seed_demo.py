@@ -10,7 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from tasks.api import ADMIN_GROUP
+from tasks.access import ADMIN_GROUP
 from tasks.models import Category, Project, Task
 
 

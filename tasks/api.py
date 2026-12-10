@@ -1,4 +1,5 @@
-from django.utils.translation import gettext_lazy as _
+from collections.abc import Mapping
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -6,21 +7,16 @@ from django.db import IntegrityError, transaction
 from django.db.models.deletion import RestrictedError
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
+from .access import is_manager, is_project_member, manages_project, manages_task
 from .models import Category, Project, Task
 
 User = get_user_model()
-ADMIN_GROUP = "TaskFlow Administrators"
-
-
-def is_manager(user):
-    return user.is_authenticated and (
-        user.is_superuser or user.groups.filter(name=ADMIN_GROUP).exists()
-    )
 
 
 def json_errors(exc, context):
@@ -89,6 +85,7 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class TaskSerializer(serializers.ModelSerializer):
+    assignee_name = serializers.CharField(source="assignee.username", read_only=True, default=None)
     project_name = serializers.CharField(source="project.name", read_only=True)
     category_detail = CategorySerializer(source="category", read_only=True)
     owner_name = serializers.CharField(source="owner.username", read_only=True)
@@ -98,17 +95,28 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "description", "status", "priority", "due_date", "created_at",
             "project", "project_name", "category", "category_detail", "owner", "owner_name",
+            "assignee", "assignee_name",
         )
         read_only_fields = ("owner",)
 
     def validate(self, attrs):
         user = self.context["request"].user
-        project = attrs.get("project")
-        if (
-            project and (self.instance is None or project.pk != self.instance.project_id)
-            and project.owner_id != user.pk and not is_manager(user)
+        previous_project = self.instance.project if self.instance else None
+        project = attrs.get("project", previous_project)
+        if project and project != previous_project and (
+            not is_project_member(user.pk, project) and not is_manager(user)
         ):
-            raise serializers.ValidationError({"project": _("Выберите проект, которым вы управляете.")})
+            raise serializers.ValidationError({"project": _("Выберите свой проект или примите приглашение.")})
+        assignee = attrs.get("assignee", self.instance.assignee if self.instance else None)
+        if "assignee" in attrs:
+            changing_assignment = assignee != (self.instance.assignee if self.instance else None)
+            if changing_assignment and project and not manages_project(user, project):
+                # A member may clear an old assignment when moving their own task.
+                if assignee is not None or project == previous_project:
+                    raise serializers.ValidationError({"assignee": _("Назначать исполнителя может владелец проекта.")})
+        if assignee and project and (project != previous_project or "assignee" in attrs):
+            if not is_project_member(assignee.pk, project):
+                raise serializers.ValidationError({"assignee": _("Выберите участника этого проекта.")})
         due_date = attrs.get("due_date")
         if due_date and due_date < timezone.localdate() and (
             self.instance is None or due_date != self.instance.due_date
@@ -161,13 +169,42 @@ class CategoryViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, CategoryAccess]
 
 
+class TaskAccess(OwnerOrManager):
+    message = _("У вас нет прав на это действие с задачей.")
+
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS or manages_task(request.user, obj):
+            return True
+        return (
+            request.method == "PATCH"
+            and obj.assignee_id == request.user.pk
+            and isinstance(request.data, Mapping)
+            and set(request.data) == {"status"}
+        )
+
+
 class TaskViewSet(OwnedViewSet):
-    queryset = Task.objects.select_related("project", "category", "owner")
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly, TaskAccess]
+    queryset = Task.objects.select_related("project", "category", "owner", "assignee")
     serializer_class = TaskSerializer
-    filterset_fields = ("status", "priority", "project", "category")
+    filterset_fields = ("status", "priority", "project", "category", "assignee")
     search_fields = ("title", "description")
     ordering_fields = ("created_at", "title", "due_date")
     ordering = ("-created_at", "-pk")
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action in ("update", "partial_update", "destroy"):
+            return queryset.select_for_update(of=("self",))
+        return queryset
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
 
     @action(detail=False, url_path=r"by-project/(?P<project_id>\d+)")
     def by_project(self, request, project_id=None):

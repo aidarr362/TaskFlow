@@ -189,3 +189,38 @@ kbd{border:1px solid #e3dfec;border-radius:4px;padding:0 5px;background:white;fo
 .calendar-empty{margin:0;padding:9px 2px;color:var(--muted);font-size:13px}
 @media(max-width:1050px){.board-bar{flex-wrap:wrap}.calendar{grid-template-columns:minmax(0,1fr)}.calendar-agenda-tasks{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}}
 @media(max-width:580px){.calendar-header{padding:10px 8px}.calendar-header h2{font-size:17px}.calendar-day{min-height:56px;padding:3px;gap:2px}.day-previews{display:flex;align-items:center;gap:2px}.day-preview{font-size:0;padding:0;width:6px;height:6px;border-radius:50%;background:#784fdb}.day-preview.in_progress{background:#397fce}.day-preview.done{background:#218364}.day-preview.is-overdue{background:#c34e69}.day-number{width:20px;height:20px}}
+
+.invitation-count{display:grid;place-items:center;margin-left:auto;min-width:22px;height:22px;padding:0 4px;border-radius:7px;background:var(--tint);color:var(--accent);font-size:11px}
+.project-progress{display:grid;gap:9px;background:#fff;border:1px solid var(--line);border-radius:13px;padding:13px 15px;margin:-12px 0 16px}
+.project-progress-header,.project-progress-summary{display:flex;align-items:center;gap:14px}
+.project-progress-header{justify-content:space-between}
+.project-progress-header h2{margin:0;font-size:15px}.project-progress-header>strong{color:var(--accent);font-size:16px}
+.project-progress-summary{color:var(--muted);font-size:12px}.project-progress-summary strong{color:var(--text)}
+.project-progress progress,.checklist-progress{display:block;width:100%;height:8px;accent-color:var(--accent);appearance:none;border:0;border-radius:8px;background:#eee8f8;overflow:hidden}
+.project-progress progress::-webkit-progress-bar,.checklist-progress::-webkit-progress-bar{background:#eee8f8}
+.project-progress progress::-webkit-progress-value,.checklist-progress::-webkit-progress-value{background:linear-gradient(90deg,#7148dd,#a480f6);border-radius:8px}
+.project-progress progress::-moz-progress-bar,.checklist-progress::-moz-progress-bar{background:#7950df;border-radius:8px}
+.editor-extras{display:grid;gap:12px;min-width:0}
+.discussion-section{display:grid;gap:8px;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fbfafd}
+.discussion-section h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;font-size:14px}
+.checklist-counter{color:var(--accent);font-size:12px}
+.checklist-row,.invitation-row,.comment-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.checklist-row label{display:flex;align-items:center;gap:7px;font-weight:500;overflow-wrap:anywhere}
+.checklist-row input[type=checkbox]{width:15px;height:15px;min-height:0;accent-color:var(--accent)}
+.checked-item{color:var(--muted);text-decoration:line-through}
+.checklist-row .button,.comment-header .button{font-size:11px;min-height:25px;padding:2px 6px}
+.comment-entry,.invitation-row{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}
+.comment-header{justify-content:start;flex-wrap:wrap}
+.comment-header small,.invitation-project small,.team-list small{font-size:11px;color:var(--muted)}
+.comment-header .button{margin-left:auto}
+.comment-entry p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.panel-empty{margin:0;color:var(--muted);font-size:13px}
+.panel-input{display:flex;align-items:start;gap:6px}
+.panel-input input,.panel-input textarea{flex:1;min-width:0}
+.panel-input .button{min-height:39px}
+.team-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.team-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:7px;padding:7px 9px;overflow-wrap:anywhere}
+.invitation-actions{display:flex;flex-wrap:wrap;gap:5px}
+.invitation-project{min-width:0;overflow-wrap:anywhere}
+.invitation-project small{display:block}
+@media(max-width:480px){.panel-input:has(textarea){display:grid}.invitation-row{align-items:start;flex-direction:column}}

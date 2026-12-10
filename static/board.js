@@ -18,7 +18,7 @@ const monthNames = [
   gettext("Сентябрь"), gettext("Октябрь"), gettext("Ноябрь"), gettext("Декабрь"),
 ];
 const state = {
-  projects: [], categories: [], tasks: [], project: null, editor: null,
+  projects: [], categories: [], tasks: [], invitations: [], project: null, editor: null,
   view: "board", mine: false, overdue: false, selectedDay: todayKey(),
 };
 const editor = $("editor");
@@ -64,6 +64,7 @@ function explainError(data) {
 async function request(path, method = "GET", payload) {
   const response = await fetch(path, {
     method,
+    cache: "no-store",
     headers: {
       Accept: "application/json",
       ...(payload ? {"Content-Type": "application/json"} : {}),
@@ -89,8 +90,9 @@ async function collection(path) {
 
 async function refreshBoard() {
   try {
-    [state.projects, state.categories, state.tasks] = await Promise.all([
+    [state.projects, state.categories, state.tasks, state.invitations] = await Promise.all([
       collection("/api/projects/"), collection("/api/categories/"), collection("/api/tasks/"),
+      collection("/api/invitations/"),
     ]);
     if (!state.projects.some(project => project.id === state.project)) state.project = null;
     $("board-message").hidden = true;
@@ -120,6 +122,25 @@ function canEdit(item) {
   return manager || item.owner === userId;
 }
 
+function projectById(id) {
+  return state.projects.find(project => project.id === id);
+}
+
+function canUseProject(project) {
+  return canEdit(project) || state.invitations.some(invite => (
+    invite.project === project.id && invite.status === "accepted"
+  ));
+}
+
+function canManageTask(task) {
+  const project = projectById(task.project);
+  return canEdit(task) || Boolean(project && canEdit(project));
+}
+
+function canChangeStatus(task) {
+  return canManageTask(task) || task.assignee === userId;
+}
+
 function renderNav() {
   const project = state.projects.find(item => item.id === state.project);
   $("all-projects").classList.toggle("selected", !project);
@@ -140,6 +161,10 @@ function renderNav() {
     ? project.description
     : gettext("Планируйте работу и следите за прогрессом проектов.");
   $("project-settings").hidden = !project || !canEdit(project);
+  $("project-team").hidden = !project || !canUseProject(project);
+  const pendingCount = state.invitations.filter(invite => invite.status === "pending").length;
+  $("invitation-count").textContent = pendingCount;
+  $("invitation-count").hidden = pendingCount === 0;
 }
 
 function renderStats(tasks) {
@@ -160,7 +185,7 @@ function taskCard(task, today) {
   const button = element("button", "task-card");
   button.type = "button";
   button.dataset.taskId = task.id;
-  button.draggable = canEdit(task);
+  button.draggable = canChangeStatus(task);
   button.addEventListener("click", () => openTask(task));
   button.addEventListener("dragstart", event => {
     draggedTask = task;
@@ -183,9 +208,11 @@ function taskCard(task, today) {
     date.append(symbol("calendar"), day + "." + month);
     bottom.append(date);
   }
-  const avatar = element("span", "avatar", task.owner_name.slice(0, 2).toUpperCase());
-  avatar.title = task.owner_name;
-  avatar.setAttribute("aria-label", gettext("Владелец: ") + task.owner_name);
+  const person = task.assignee_name || task.owner_name;
+  const avatar = element("span", "avatar", person.slice(0, 2).toUpperCase());
+  const role = task.assignee_name ? gettext("Исполнитель: ") : gettext("Владелец: ");
+  avatar.title = role + person;
+  avatar.setAttribute("aria-label", role + person);
   bottom.append(avatar);
   button.append(top, element("strong", "card-title", task.title),
     element("span", "card-summary", task.description), bottom);
@@ -315,7 +342,7 @@ function renderCalendar(tasks, today) {
     $("calendar-agenda-tasks").append(element("p", "calendar-empty", gettext("На этот день задач нет")));
   }
   const project = state.projects.find(item => item.id === state.project);
-  $("calendar-add").hidden = state.selectedDay < today || Boolean(project && !canEdit(project));
+  $("calendar-add").hidden = state.selectedDay < today || Boolean(project && !canUseProject(project));
 }
 
 function moveMonth(offset) {
@@ -325,6 +352,18 @@ function moveMonth(offset) {
   render();
 }
 
+function renderProjectProgress(today) {
+  $("project-progress").hidden = state.project === null;
+  if (state.project === null) return;
+  const tasks = state.tasks.filter(task => task.project === state.project);
+  const complete = tasks.filter(task => task.status === "done").length;
+  const percent = tasks.length ? Math.round(100 * complete / tasks.length) : 0;
+  $("project-progress-percent").textContent = percent + "%";
+  $("project-progress-meter").value = percent;
+  $("project-progress-done").textContent = complete + "/" + tasks.length;
+  $("project-progress-overdue").textContent = tasks.filter(task => isOverdue(task, today)).length;
+}
+
 function render() {
   renderNav();
   const today = todayKey();
@@ -332,7 +371,7 @@ function render() {
   const priority = $("priority-filter").value;
   const tasks = state.tasks.filter(task => (
     (!state.project || task.project === state.project) &&
-    (!state.mine || task.owner === userId) &&
+    (!state.mine || task.owner === userId || task.assignee === userId) &&
     (!state.overdue || isOverdue(task, today)) &&
     (!priority || task.priority === priority) &&
     (task.title + " " + task.description).toLocaleLowerCase(document.documentElement.lang).includes(query)
@@ -345,6 +384,7 @@ function render() {
   $("columns").hidden = calendarVisible;
   $("calendar").hidden = !calendarVisible;
   renderStats(tasks);
+  renderProjectProgress(today);
   if (calendarVisible) renderCalendar(tasks, today);
   else renderColumns(tasks, today);
 }
@@ -382,16 +422,19 @@ function grid(...fields) {
 }
 
 function openEditor(kind, item, title, fields) {
-  const readonly = item && !canEdit(item);
-  state.editor = {kind, item};
+  const editable = !item || (kind === "tasks" ? canManageTask(item) : canEdit(item));
+  const statusOnly = Boolean(item && kind === "tasks" && !editable && canChangeStatus(item));
+  state.editor = {kind, item, statusOnly};
   $("editor-title").textContent = title;
   $("editor-fields").replaceChildren(...fields);
   $("editor-fields").querySelectorAll("input, textarea, select").forEach(input => {
-    input.disabled = Boolean(readonly);
+    input.disabled = !editable && !(statusOnly && input.name === "status");
   });
   $("editor-error").hidden = true;
-  $("delete-item").hidden = !item || readonly;
-  $("save-item").hidden = Boolean(readonly);
+  $("editor-extras").replaceChildren();
+  $("editor-extras").hidden = true;
+  $("delete-item").hidden = !item || !editable;
+  $("save-item").hidden = !editable && !statusOnly;
   editor.showModal();
 }
 
@@ -403,13 +446,13 @@ function openProject(project = null) {
 }
 
 function openTask(task = null, status = "todo", dueDate = null) {
-  const projects = state.projects.filter(project => project.id === task?.project || canEdit(project));
+  const projects = state.projects.filter(project => project.id === task?.project || canUseProject(project));
   if (!task && !projects.length) {
     showNotice(gettext("Создайте проект, чтобы добавить первую задачу"));
     openProject();
     return;
   }
-  const title = task ? (canEdit(task) ? gettext("Редактирование задачи") : gettext("Просмотр задачи")) : gettext("Новая задача");
+  const title = task ? (canChangeStatus(task) ? gettext("Редактирование задачи") : gettext("Просмотр задачи")) : gettext("Новая задача");
   const projectId = task?.project || projects.find(project => project.id === state.project)?.id || projects[0]?.id;
   openEditor("tasks", task, title, [
     field("title", gettext("Название"), task?.title, {min: 3, max: 120, required: true}),
@@ -424,15 +467,248 @@ function openTask(task = null, status = "todo", dueDate = null) {
     ),
     field("due_date", gettext("Срок"), task ? task.due_date : dueDate, {type: "date"}),
   ]);
+  const session = state.editor;
+  if (!task || canManageTask(task)) {
+    const projectSelect = form.elements.project;
+    projectSelect.addEventListener("change", () => loadAssignees(session));
+    loadAssignees(session);
+  }
+  const project = projectById(task?.project);
+  if (task && (canChangeStatus(task) || (project && canUseProject(project)))) {
+    loadDiscussion(session);
+  }
+}
+
+function editorError(error) {
+  $("editor-error").textContent = error.message;
+  $("editor-error").hidden = false;
+}
+
+function activeEditor(session) {
+  return editor.open && state.editor === session;
+}
+
+async function loadAssignees(session) {
+  const project = projectById(Number(form.elements.project.value));
+  $("editor-fields").querySelector("[data-assignee-field]")?.remove();
+  if (!project || !canEdit(project)) return;
+  const existing = session.item?.project === project.id ? session.item.assignee : null;
+  try {
+    const members = await request("/api/projects/" + project.id + "/team/");
+    if (!activeEditor(session) || Number(form.elements.project.value) !== project.id) return;
+    $("editor-fields").querySelector("[data-assignee-field]")?.remove();
+    const label = field("assignee", gettext("Исполнитель"), existing, {
+      choices: [["", gettext("Не назначен")], ...members.map(member => [member.id, member.username])],
+    });
+    label.dataset.assigneeField = "";
+    $("editor-fields").append(label);
+  } catch (error) {
+    if (activeEditor(session)) editorError(error);
+  }
+}
+
+function panelButton(label, action, className = "secondary") {
+  const button = element("button", "button " + className, label);
+  button.type = "button";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    $("editor-error").hidden = true;
+    try {
+      await action();
+    } catch (error) {
+      if (editor.open) editorError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
+}
+
+function panelInput(label, buttonLabel, maxLength, submit, multiline = false) {
+  const group = element("div", "panel-input");
+  const input = element(multiline ? "textarea" : "input");
+  input.placeholder = label;
+  input.setAttribute("aria-label", label);
+  input.maxLength = maxLength;
+  if (multiline) input.rows = 2;
+  const button = panelButton(buttonLabel, async () => {
+    if (!input.value.trim()) return input.focus();
+    await submit(input.value.trim());
+    input.value = "";
+  }, "primary");
+  if (!multiline) {
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        button.click();
+      }
+    });
+  }
+  group.append(input, button);
+  return group;
+}
+
+function openPanel(title) {
+  openEditor("panel", null, title, []);
+  $("save-item").hidden = true;
+  $("editor-extras").hidden = false;
+  return state.editor;
+}
+
+async function openTeam(project) {
+  const session = openPanel(gettext("Команда проекта") + " · " + project.name);
+  const body = $("editor-extras");
+  try {
+    const members = await request("/api/projects/" + project.id + "/team/");
+    if (!activeEditor(session)) return;
+    const list = element("ul", "team-list");
+    for (const person of members) {
+      const row = element("li");
+      row.append(element("span", "", person.username));
+      if (person.id === project.owner) row.append(element("small", "", gettext("Владелец проекта")));
+      list.append(row);
+    }
+    body.append(list);
+    if (canEdit(project)) {
+      body.append(panelInput(gettext("Имя пользователя"), gettext("Пригласить"), 150, async username => {
+        await request("/api/projects/" + project.id + "/team/", "POST", {username});
+        showNotice(gettext("Приглашение отправлено"));
+      }));
+    }
+  } catch (error) {
+    if (activeEditor(session)) editorError(error);
+  }
+}
+
+async function openInvitations() {
+  setMenu(false);
+  const session = openPanel(gettext("Приглашения"));
+  try {
+    state.invitations = await collection("/api/invitations/");
+    render();
+    if (activeEditor(session)) renderInvitations();
+  } catch (error) {
+    if (activeEditor(session)) editorError(error);
+  }
+}
+
+function renderInvitations() {
+  const session = state.editor;
+  const body = $("editor-extras");
+  const pending = state.invitations.filter(invite => invite.status === "pending");
+  const rows = pending.map(invite => {
+    const row = element("div", "invitation-row");
+    const name = element("div", "invitation-project");
+    name.append(element("strong", "", invite.project_name), element("small", "", invite.owner_name));
+    const actions = element("div", "invitation-actions");
+    const reply = async status => {
+      await request("/api/invitations/" + invite.id + "/", "PATCH", {status});
+      await refreshBoard();
+      if (activeEditor(session)) renderInvitations();
+    };
+    actions.append(
+      panelButton(gettext("Принять"), () => reply("accepted"), "primary"),
+      panelButton(gettext("Отклонить"), () => reply("declined")),
+    );
+    row.append(name, actions);
+    return row;
+  });
+  body.replaceChildren(...rows);
+  if (!pending.length) body.append(element("p", "panel-empty", gettext("Новых приглашений нет")));
+}
+
+async function loadDiscussion(session) {
+  const task = session.item;
+  const path = "/api/tasks/" + task.id + "/";
+  try {
+    const data = await request(path + "collaboration/");
+    if (!activeEditor(session)) return;
+    const checklist = element("section", "discussion-section");
+    const complete = data.checklist.filter(item => item.completed).length;
+    const heading = element("h3", "", gettext("Чек-лист"));
+    heading.append(element("small", "checklist-counter", complete + "/" + data.checklist.length));
+    checklist.append(heading);
+    if (data.checklist.length) {
+      const progress = element("progress", "checklist-progress");
+      progress.max = data.checklist.length;
+      progress.value = complete;
+      progress.setAttribute("aria-label", gettext("Прогресс чек-листа"));
+      checklist.append(progress);
+    }
+    for (const item of data.checklist) {
+      const row = element("div", "checklist-row");
+      const label = element("label", item.completed ? "checked-item" : "");
+      const toggle = element("input");
+      toggle.type = "checkbox";
+      toggle.checked = item.completed;
+      toggle.disabled = !canChangeStatus(task);
+      toggle.addEventListener("change", async () => {
+        toggle.disabled = true;
+        try {
+          await request(path + "checklist/" + item.id + "/", "PATCH", {completed: toggle.checked});
+          await loadDiscussion(session);
+        } catch (error) {
+          toggle.checked = item.completed;
+          if (activeEditor(session)) editorError(error);
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+      label.append(toggle, element("span", "", item.title));
+      row.append(label);
+      if (canManageTask(task)) row.append(panelButton(gettext("Удалить"), async () => {
+        await request(path + "checklist/" + item.id + "/", "DELETE");
+        await loadDiscussion(session);
+      }));
+      checklist.append(row);
+    }
+    if (canManageTask(task)) {
+      checklist.append(panelInput(gettext("Новый пункт"), gettext("Добавить"), 150, async title => {
+        await request(path + "checklist/", "POST", {title});
+        await loadDiscussion(session);
+      }));
+    } else if (!data.checklist.length) {
+      checklist.append(element("p", "panel-empty", gettext("В чек-листе пока пусто")));
+    }
+
+    const comments = element("section", "discussion-section");
+    comments.append(element("h3", "", gettext("Комментарии")));
+    for (const comment of data.comments) {
+      const entry = element("article", "comment-entry");
+      const header = element("div", "comment-header");
+      const date = new Date(comment.created_at);
+      header.append(element("strong", "", comment.author_name), element("small", "",
+        new Intl.DateTimeFormat(document.documentElement.lang, {
+          timeZone: app.dataset.timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+        }).format(date)));
+      if (comment.author === userId || manager) header.append(panelButton(gettext("Удалить"), async () => {
+        await request(path + "comments/" + comment.id + "/", "DELETE");
+        await loadDiscussion(session);
+      }));
+      entry.append(header, element("p", "", comment.body));
+      comments.append(entry);
+    }
+    if (!data.comments.length) comments.append(element("p", "panel-empty", gettext("Комментариев пока нет")));
+    comments.append(panelInput(gettext("Написать комментарий"), gettext("Отправить"), 2000, async body => {
+      await request(path + "comments/", "POST", {body});
+      await loadDiscussion(session);
+    }, true));
+    $("editor-extras").replaceChildren(checklist, comments);
+    $("editor-extras").hidden = false;
+  } catch (error) {
+    if (activeEditor(session)) editorError(error);
+  }
 }
 
 async function saveEditor(remove) {
-  const {kind, item} = state.editor;
+  const {kind, item, statusOnly} = state.editor;
   const body = Object.fromEntries(new FormData(form));
-  if (kind === "tasks") {
+  if (kind === "tasks" && !statusOnly) {
     body.category = body.category ? Number(body.category) : null;
     body.project = Number(body.project);
     body.due_date = body.due_date || null;
+    if ("assignee" in body) body.assignee = body.assignee ? Number(body.assignee) : null;
+    else if (item?.assignee && item.project !== body.project) body.assignee = null;
   }
   const controls = [$("delete-item"), $("save-item")];
   controls.forEach(button => {button.disabled = true;});
@@ -456,7 +732,9 @@ document.querySelectorAll(".create-project").forEach(button => button.addEventLi
 document.querySelectorAll(".create-task").forEach(button => button.addEventListener("click", () => openTask()));
 document.querySelectorAll(".close-editor").forEach(button => button.addEventListener("click", () => editor.close()));
 $("all-projects").addEventListener("click", () => chooseProject(null));
-$("project-settings").addEventListener("click", () => openProject(state.projects.find(project => project.id === state.project)));
+$("project-settings").addEventListener("click", () => openProject(projectById(state.project)));
+$("project-team").addEventListener("click", () => openTeam(projectById(state.project)));
+$("open-invitations").addEventListener("click", openInvitations);
 document.querySelector(".mobile-menu").addEventListener("click", () => setMenu(!$("sidebar").classList.contains("open")));
 $("search").addEventListener("input", render);
 $("priority-filter").addEventListener("change", render);

@@ -50,6 +50,10 @@ class Task(models.Model):
         Category, on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks",
     )
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="assigned_tasks",
+    )
     title = models.CharField(_("название"), max_length=120, validators=[MinLengthValidator(3)])
     description = models.TextField(_("описание"), blank=True, max_length=1000)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.TODO)
@@ -62,3 +66,42 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ProjectInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Ожидает ответа"
+        ACCEPTED = "accepted", "Принято"
+        DECLINED = "declined", "Отклонено"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="invitations")
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="project_invitations",
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.UniqueConstraint(fields=("project", "recipient"), name="unique_project_invitation"),
+        ]
+
+
+class ChecklistItem(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="checklist")
+    title = models.CharField(max_length=150)
+    completed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ("pk",)
+
+
+class Comment(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")

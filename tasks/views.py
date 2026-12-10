@@ -8,7 +8,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
-from .api import RegistrationSerializer, is_manager
+from .access import is_manager
+from .api import RegistrationSerializer
 from .models import Task
 
 

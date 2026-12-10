@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .api import ADMIN_GROUP
+from .access import ADMIN_GROUP
 from .models import Category, Project, Task
 
 
@@ -165,3 +165,62 @@ class TaskFlowTests(APITestCase):
         self.assertContains(catalog, r"\u0410\u044f\u049b\u0442\u0430\u043b\u0434\u044b")
         response = self.client.get("/tasks/999/")
         self.assertEqual(response.json()["detail"], "Тапсырма табылмады.")
+
+    def test_project_invitation_requires_acceptance_and_is_private(self):
+        path = f"/api/projects/{self.project.pk}/team/"
+        self.sign_in(self.peer)
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.post(path, {"username": "member"}).status_code, 403)
+        self.sign_in(self.member)
+        invite = self.client.post(path, {"username": self.peer.username}, format="json")
+        self.assertEqual(invite.status_code, 201, invite.data)
+        self.assertEqual(invite.json()["status"], "pending")
+        invitation_url = f"/api/invitations/{invite.json()['id']}/"
+        self.assertEqual(self.client.patch(invitation_url, {"status": "accepted"}).status_code, 404)
+        self.assertEqual(self.client.post(path, {"username": self.peer.username}).status_code, 400)
+        self.sign_in(self.peer)
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.get("/api/invitations/").json()["results"][0]["id"], invite.json()["id"])
+        self.assertEqual(self.client.patch(invitation_url, {"status": "accepted"}).status_code, 200)
+        self.assertEqual(self.client.patch(invitation_url, {"status": "declined"}).status_code, 400)
+        self.assertEqual({member["id"] for member in self.client.get(path).json()}, {self.peer.pk, self.member.pk})
+        response = self.client.post("/api/tasks/", self.payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_assignment_is_limited_to_members_and_status_permission(self):
+        self.sign_in(self.member)
+        result = self.client.patch(self.task_url, {"assignee": self.peer.pk}, format="json")
+        self.assertEqual(result.status_code, 400)
+        self.project.invitations.create(recipient=self.peer, status="accepted")
+        result = self.client.patch(self.task_url, {"assignee": self.peer.pk}, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.json()["assignee_name"], self.peer.username)
+        self.sign_in(self.peer)
+        self.assertEqual(self.client.patch(self.task_url, {"title": "Changed title"}).status_code, 403)
+        self.assertEqual(self.client.delete(self.task_url).status_code, 403)
+        self.assertEqual(self.client.patch(self.task_url, {"status": "done"}).status_code, 200)
+        self.sign_in(self.member)
+        self.assertEqual(self.client.patch(self.task_url, {"assignee": None}, format="json").status_code, 200)
+
+    def test_checklist_and_comment_permissions(self):
+        self.sign_in(self.peer)
+        self.assertEqual(self.client.get(self.task_url + "collaboration/").status_code, 403)
+        self.project.invitations.create(recipient=self.peer, status="accepted")
+        self.task.assignee = self.peer
+        self.task.save(update_fields=["assignee"])
+        self.assertEqual(self.client.post(self.task_url + "checklist/", {"title": "Item"}).status_code, 403)
+        comment = self.client.post(self.task_url + "comments/", {"body": "Good work"})
+        self.assertEqual(comment.status_code, 201, comment.data)
+        self.sign_in(self.member)
+        comment_path = f"{self.task_url}comments/{comment.json()['id']}/"
+        self.assertEqual(self.client.delete(comment_path).status_code, 403)
+        item = self.client.post(self.task_url + "checklist/", {"title": "Review the app"})
+        self.assertEqual(item.status_code, 201, item.data)
+        item_path = f"{self.task_url}checklist/{item.json()['id']}/"
+        self.sign_in(self.peer)
+        self.assertEqual(self.client.patch(item_path, {"completed": True}).status_code, 200)
+        self.assertEqual(self.client.delete(item_path).status_code, 403)
+        discussion = self.client.get(self.task_url + "collaboration/").json()
+        self.assertTrue(discussion["checklist"][0]["completed"])
+        self.assertEqual(discussion["comments"][0]["author_name"], self.peer.username)
+        self.assertEqual(self.client.delete(comment_path).status_code, 204)

@@ -21,6 +21,12 @@ erDiagram
     USER ||--o{ TASK : "иелік етеді"
     PROJECT ||--o{ TASK : "қамтиды"
     CATEGORY o|--o{ TASK : "топтастырады"
+    USER o|--o{ TASK : "орындайды"
+    PROJECT ||--o{ PROJECT_INVITATION : "шақырады"
+    USER ||--o{ PROJECT_INVITATION : "қабылдайды"
+    TASK ||--o{ CHECKLIST_ITEM : "бөлінеді"
+    TASK ||--o{ COMMENT : "талқыланады"
+    USER ||--o{ COMMENT : "жазады"
     USER {
         bigint id PK
         varchar username UK
@@ -39,11 +45,32 @@ erDiagram
         bigint owner_id FK
         bigint project_id FK
         bigint category_id FK
+        bigint assignee_id FK
         varchar title
         text description
         varchar status
         varchar priority
         date due_date
+        datetime created_at
+    }
+    PROJECT_INVITATION {
+        bigint id PK
+        bigint project_id FK
+        bigint recipient_id FK
+        varchar status
+        datetime created_at
+    }
+    CHECKLIST_ITEM {
+        bigint id PK
+        bigint task_id FK
+        varchar title
+        boolean completed
+    }
+    COMMENT {
+        bigint id PK
+        bigint task_id FK
+        bigint author_id FK
+        text body
         datetime created_at
     }
     CATEGORY {
@@ -53,4 +80,4 @@ erDiagram
     }
 ```
 
-`password` өрісі құпиясөздің хешін сақтайды. Әр тапсырма бір жобаға тиесілі және оның бір иесі бар. Санат пен мерзім міндетті емес. Бір жобаға бірнеше тапсырма қосуға болады.
+`password` өрісі құпиясөздің хешін сақтайды. Әр тапсырма бір жобаға тиесілі және оның бір иесі бар. Санат пен мерзім міндетті емес. Бір жобаға бірнеше тапсырма қосылады. Қатысушы шақыруды қабылдағаннан кейін топқа кіреді. Тапсырмаға орындаушы, тексеру тармақтары және пікірлер қосуға болады.

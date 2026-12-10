@@ -5,7 +5,7 @@ from django.views.i18n import JavaScriptCatalog
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from tasks import views
+from tasks import team_api, views
 from tasks.api import CategoryViewSet, Profile, ProjectViewSet, Registration, TaskViewSet
 
 router = DefaultRouter()
@@ -31,6 +31,14 @@ urlpatterns = [
     path("api/token/", TokenObtainPairView.as_view()),
     path("api/token/refresh/", TokenRefreshView.as_view()),
     path("api-auth/", include("rest_framework.urls")),
+    path("api/invitations/", team_api.Invitations.as_view()),
+    path("api/invitations/<int:pk>/", team_api.InvitationResponse.as_view()),
+    path("api/projects/<int:pk>/team/", team_api.Team.as_view()),
+    path("api/tasks/<int:pk>/collaboration/", team_api.TaskDiscussion.as_view()),
+    path("api/tasks/<int:pk>/checklist/", team_api.AddChecklistItem.as_view()),
+    path("api/tasks/<int:pk>/checklist/<int:item_id>/", team_api.EditChecklistItem.as_view()),
+    path("api/tasks/<int:pk>/comments/", team_api.AddComment.as_view()),
+    path("api/tasks/<int:pk>/comments/<int:item_id>/", team_api.DeleteComment.as_view()),
     path("api/", include(router.urls)),
     path("admin/", admin.site.urls),
 ]

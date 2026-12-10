@@ -16,6 +16,7 @@
       <div id="project-nav" class="project-nav"></div>
     </nav>
     <div class="sidebar-bottom">
+      <button type="button" class="nav-item" id="open-invitations"><span data-icon="inbox"></span>{% translate "Приглашения" %}<span class="invitation-count" id="invitation-count" hidden></span></button>
       <a class="nav-item" href="/api/"><span data-icon="code"></span>REST API<span class="external" data-icon="external"></span></a>
       {% if request.user.is_staff %}<a class="nav-item" href="{% url 'admin:index' %}"><span data-icon="settings"></span>{% translate "Администрирование" %}</a>{% endif %}
       <div class="account"><span class="avatar account-avatar" aria-hidden="true">{{ request.user.username|slice:":2"|upper }}</span><span class="account-name">{{ request.user.username }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="icon-button" aria-label="{% translate "Выйти" %}" title="{% translate "Выйти" %}" data-icon="logout"></button></form></div>
@@ -35,6 +36,11 @@
         <button type="button" class="button hero-button create-task"><span data-icon="plus"></span>{% translate "Новая задача" %}</button>
       </section>
       <div class="stats" id="stats" aria-label="{% translate "Статистика по задачам" %}"></div>
+      <section id="project-progress" class="project-progress" aria-labelledby="project-progress-title" hidden>
+        <div class="project-progress-header"><h2 id="project-progress-title">{% translate "Прогресс проекта" %}</h2><strong id="project-progress-percent"></strong></div>
+        <progress id="project-progress-meter" max="100" value="0" aria-labelledby="project-progress-title"></progress>
+        <div class="project-progress-summary"><span>{% translate "Готово" %} <strong id="project-progress-done"></strong></span><span>{% translate "Просрочено" %} <strong id="project-progress-overdue"></strong></span></div>
+      </section>
       <section aria-label="{% translate "Доска задач" %}" class="board-section">
         <div class="board-bar">
           <div class="view-switch" role="group" aria-label="{% translate 'Вид задач' %}">
@@ -44,6 +50,7 @@
           <div class="filters">
             <button id="mine-filter" class="button secondary task-filter" type="button" aria-pressed="false"><span data-icon="user"></span>{% translate "Мои задачи" %}</button>
             <button id="overdue-filter" class="button secondary task-filter" type="button" aria-pressed="false"><span data-icon="clock"></span>{% translate "Просрочено" %}</button>
+            <button type="button" id="project-team" class="button secondary" hidden><span data-icon="user"></span>{% translate "Команда" %}</button>
             <button type="button" id="project-settings" class="button secondary" hidden><span data-icon="settings"></span>{% translate "Проект" %}</button>
             <label class="filter-control"><span data-icon="filter"></span><select id="priority-filter" aria-label="{% translate "Фильтр по приоритету" %}"><option value="">{% translate "Все приоритеты" %}</option><option value="high">{% translate "Высокий" %}</option><option value="medium">{% translate "Средний" %}</option><option value="low">{% translate "Низкий" %}</option></select></label>
             <label class="filter-control"><span data-icon="sort"></span><select id="order-filter" aria-label="{% translate "Сортировка" %}"><option value="-created_at">{% translate "Сначала новые" %}</option><option value="created_at">{% translate "Сначала старые" %}</option><option value="title">{% translate "По названию" %}</option><option value="due_date">{% translate "По сроку" %}</option></select></label>
@@ -84,6 +91,7 @@
   <form id="editor-form" class="form-stack" method="dialog">
     <div class="dialog-title"><h2 id="editor-title"></h2><button type="button" class="icon-button close-editor" aria-label="{% translate "Закрыть" %}" data-icon="close"></button></div>
     <div id="editor-fields" class="form-stack"></div>
+    <div id="editor-extras" class="editor-extras" hidden></div>
     <p id="editor-error" class="form-error" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" id="delete-item" class="button danger" hidden><span data-icon="trash"></span>{% translate "Удалить" %}</button><button type="button" class="button secondary close-editor">{% translate "Закрыть" %}</button><button type="submit" id="save-item" class="button primary">{% translate "Сохранить" %}</button></div>
   </form>
