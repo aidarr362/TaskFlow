@@ -9,7 +9,18 @@ const statuses = [
   {key: "done", title: gettext("Готово"), stat: gettext("Готово"), icon: "done"},
 ];
 const priorities = {high: gettext("Высокий"), medium: gettext("Средний"), low: gettext("Низкий")};
-const state = {projects: [], categories: [], tasks: [], project: null, editor: null};
+const dateParts = new Intl.DateTimeFormat("en", {
+  timeZone: app.dataset.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+});
+const monthNames = [
+  gettext("Январь"), gettext("Февраль"), gettext("Март"), gettext("Апрель"),
+  gettext("Май"), gettext("Июнь"), gettext("Июль"), gettext("Август"),
+  gettext("Сентябрь"), gettext("Октябрь"), gettext("Ноябрь"), gettext("Декабрь"),
+];
+const state = {
+  projects: [], categories: [], tasks: [], project: null, editor: null,
+  view: "board", mine: false, overdue: false, selectedDay: todayKey(),
+};
 const editor = $("editor");
 const form = $("editor-form");
 let noticeTimer;
@@ -145,7 +156,7 @@ function renderStats(tasks) {
   }));
 }
 
-function taskCard(task) {
+function taskCard(task, today) {
   const button = element("button", "task-card");
   button.type = "button";
   button.dataset.taskId = task.id;
@@ -165,7 +176,9 @@ function taskCard(task) {
   const bottom = element("span", "card-bottom");
   bottom.append(element("span", "card-project", task.project_name));
   if (task.due_date) {
-    const date = element("span", "card-date");
+    const overdue = isOverdue(task, today);
+    const date = element("span", overdue ? "card-date overdue-date" : "card-date");
+    if (overdue) date.title = gettext("Просрочено");
     const [, month, day] = task.due_date.split("-");
     date.append(symbol("calendar"), day + "." + month);
     bottom.append(date);
@@ -188,13 +201,9 @@ function taskOrder(a, b) {
   }
 }
 
-function renderColumns(tasks) {
-  const query = $("search").value.trim().toLocaleLowerCase(document.documentElement.lang);
-  const priority = $("priority-filter").value;
-  const matches = tasks.filter(task => (!priority || task.priority === priority) &&
-    (task.title + " " + task.description).toLocaleLowerCase(document.documentElement.lang).includes(query));
+function renderColumns(tasks, today) {
   $("columns").replaceChildren(...statuses.map(status => {
-    const items = matches.filter(task => task.status === status.key).sort(taskOrder);
+    const items = tasks.filter(task => task.status === status.key);
     const column = element("article", "column");
     column.dataset.status = status.key;
     const head = element("div", "column-head");
@@ -202,7 +211,7 @@ function renderColumns(tasks) {
       element("span", "column-count", items.length),
       actionButton("plus", gettext("Добавить задачу — ") + status.title, () => openTask(null, status.key)));
     const cards = element("div", "column-cards");
-    cards.append(...items.map(taskCard));
+    cards.append(...items.map(task => taskCard(task, today)));
     if (!items.length) cards.append(element("div", "column-empty", gettext("Здесь пока нет задач")));
     column.append(head, cards);
     column.addEventListener("dragover", event => {
@@ -231,11 +240,113 @@ function renderColumns(tasks) {
   }));
 }
 
+function todayKey() {
+  const fields = Object.fromEntries(dateParts.formatToParts(new Date()).map(part => [part.type, part.value]));
+  return fields.year + "-" + fields.month + "-" + fields.day;
+}
+
+function isOverdue(task, today) {
+  return Boolean(task.due_date && task.due_date < today && task.status !== "done");
+}
+
+function dateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function monthStart(key) {
+  return new Date(key.slice(0, 7) + "-01T00:00:00Z");
+}
+
+function calendarDayLabel(key) {
+  const [year, month, day] = key.split("-");
+  return day + "." + month + "." + year;
+}
+
+function renderCalendar(tasks, today) {
+  const byDay = new Map();
+  for (const task of tasks) {
+    if (!task.due_date) continue;
+    if (!byDay.has(task.due_date)) byDay.set(task.due_date, []);
+    byDay.get(task.due_date).push(task);
+  }
+  const month = monthStart(state.selectedDay);
+  const monthNumber = month.getUTCMonth();
+  $("calendar-month").textContent = monthNames[monthNumber] + " " + month.getUTCFullYear();
+
+  const start = new Date(month);
+  start.setUTCDate(1 - (month.getUTCDay() + 6) % 7);
+  const cells = [];
+  for (let index = 0; index < 42; index++) {
+    const date = new Date(start);
+    date.setUTCDate(start.getUTCDate() + index);
+    const key = dateKey(date);
+    const items = byDay.get(key) || [];
+    const cell = element("button", "calendar-day");
+    cell.type = "button";
+    cell.dataset.date = key;
+    cell.classList.toggle("outside-month", date.getUTCMonth() !== monthNumber);
+    cell.classList.toggle("is-today", key === today);
+    cell.setAttribute("aria-label", calendarDayLabel(key));
+    cell.setAttribute("aria-pressed", String(key === state.selectedDay));
+    if (key === today) cell.setAttribute("aria-current", "date");
+    cell.append(element("span", "day-number", date.getUTCDate()));
+    const previews = element("span", "day-previews");
+    previews.setAttribute("aria-hidden", "true");
+    for (const task of items.slice(0, 2)) {
+      const preview = element("span", "day-preview " + task.status, task.title);
+      if (isOverdue(task, today)) preview.classList.add("is-overdue");
+      previews.append(preview);
+    }
+    if (items.length > 2) previews.append(element("span", "day-more", "+" + (items.length - 2)));
+    cell.append(previews);
+    cell.addEventListener("click", () => {
+      state.selectedDay = key;
+      render();
+      $("calendar-days").querySelector('[data-date="' + key + '"]').focus();
+    });
+    cells.push(cell);
+  }
+  $("calendar-days").replaceChildren(...cells);
+
+  $("calendar-day-title").textContent = calendarDayLabel(state.selectedDay);
+  const daily = byDay.get(state.selectedDay) || [];
+  $("calendar-agenda-tasks").replaceChildren(...daily.map(task => taskCard(task, today)));
+  if (!daily.length) {
+    $("calendar-agenda-tasks").append(element("p", "calendar-empty", gettext("На этот день задач нет")));
+  }
+  const project = state.projects.find(item => item.id === state.project);
+  $("calendar-add").hidden = state.selectedDay < today || Boolean(project && !canEdit(project));
+}
+
+function moveMonth(offset) {
+  const month = monthStart(state.selectedDay);
+  month.setUTCMonth(month.getUTCMonth() + offset);
+  state.selectedDay = dateKey(month);
+  render();
+}
+
 function render() {
   renderNav();
-  const tasks = state.tasks.filter(task => !state.project || task.project === state.project);
+  const today = todayKey();
+  const query = $("search").value.trim().toLocaleLowerCase(document.documentElement.lang);
+  const priority = $("priority-filter").value;
+  const tasks = state.tasks.filter(task => (
+    (!state.project || task.project === state.project) &&
+    (!state.mine || task.owner === userId) &&
+    (!state.overdue || isOverdue(task, today)) &&
+    (!priority || task.priority === priority) &&
+    (task.title + " " + task.description).toLocaleLowerCase(document.documentElement.lang).includes(query)
+  )).sort(taskOrder);
+  const calendarVisible = state.view === "calendar";
+  $("mine-filter").setAttribute("aria-pressed", String(state.mine));
+  $("overdue-filter").setAttribute("aria-pressed", String(state.overdue));
+  $("board-view").setAttribute("aria-pressed", String(!calendarVisible));
+  $("calendar-view").setAttribute("aria-pressed", String(calendarVisible));
+  $("columns").hidden = calendarVisible;
+  $("calendar").hidden = !calendarVisible;
   renderStats(tasks);
-  renderColumns(tasks);
+  if (calendarVisible) renderCalendar(tasks, today);
+  else renderColumns(tasks, today);
 }
 
 function field(name, title, value, options = {}) {
@@ -291,7 +402,7 @@ function openProject(project = null) {
   ]);
 }
 
-function openTask(task = null, status = "todo") {
+function openTask(task = null, status = "todo", dueDate = null) {
   const projects = state.projects.filter(project => project.id === task?.project || canEdit(project));
   if (!task && !projects.length) {
     showNotice(gettext("Создайте проект, чтобы добавить первую задачу"));
@@ -311,7 +422,7 @@ function openTask(task = null, status = "todo") {
       field("status", gettext("Статус"), task?.status || status, {choices: statuses.map(item => [item.key, item.title])}),
       field("priority", gettext("Приоритет"), task?.priority || "medium", {choices: Object.entries(priorities)}),
     ),
-    field("due_date", gettext("Срок"), task?.due_date, {type: "date"}),
+    field("due_date", gettext("Срок"), task ? task.due_date : dueDate, {type: "date"}),
   ]);
 }
 
@@ -350,6 +461,29 @@ document.querySelector(".mobile-menu").addEventListener("click", () => setMenu(!
 $("search").addEventListener("input", render);
 $("priority-filter").addEventListener("change", render);
 $("order-filter").addEventListener("change", render);
+$("mine-filter").addEventListener("click", () => {
+  state.mine = !state.mine;
+  render();
+});
+$("overdue-filter").addEventListener("click", () => {
+  state.overdue = !state.overdue;
+  render();
+});
+$("board-view").addEventListener("click", () => {
+  state.view = "board";
+  render();
+});
+$("calendar-view").addEventListener("click", () => {
+  state.view = "calendar";
+  render();
+});
+$("calendar-prev").addEventListener("click", () => moveMonth(-1));
+$("calendar-next").addEventListener("click", () => moveMonth(1));
+$("calendar-today").addEventListener("click", () => {
+  state.selectedDay = todayKey();
+  render();
+});
+$("calendar-add").addEventListener("click", () => openTask(null, "todo", state.selectedDay));
 form.addEventListener("submit", event => {
   event.preventDefault();
   if (!$("save-item").hidden && !$("save-item").disabled) saveEditor(false);

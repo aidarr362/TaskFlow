@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n tz %}
 {% load static %}
 {% block title %}{% translate "Доска задач" %} · TaskFlow{% endblock %}
 {% block scripts %}<script src="{% url 'javascript-catalog' %}" defer></script><script src="{% static 'board.js' %}" defer></script>{% endblock %}
 {% block body %}
-<div class="app-shell" data-user="{{ request.user.pk }}" data-manager="{{ manager|yesno:'true,false' }}">
+{% get_current_timezone as TASK_TIME_ZONE %}
+<div class="app-shell" data-time-zone="{{ TASK_TIME_ZONE }}" data-user="{{ request.user.pk }}" data-manager="{{ manager|yesno:'true,false' }}">
   <aside class="sidebar" id="sidebar" aria-label="{% translate "Навигация" %}">
     <a class="brand" href="{% url 'board' %}"><span class="brand-mark" aria-hidden="true"></span>TaskFlow<span class="brand-dot">.</span></a>
     <div class="workspace"><span class="workspace-icon" data-icon="layers"></span><span><strong>{% translate "Моё пространство" %}</strong><small>{% if manager %}{% translate "Администратор" %}{% else %}{% translate "Участник" %}{% endif %}</small></span></div>
@@ -36,8 +37,13 @@
       <div class="stats" id="stats" aria-label="{% translate "Статистика по задачам" %}"></div>
       <section aria-label="{% translate "Доска задач" %}" class="board-section">
         <div class="board-bar">
-          <div class="board-label"><span data-icon="board"></span><strong>{% translate "Канбан" %}</strong></div>
+          <div class="view-switch" role="group" aria-label="{% translate 'Вид задач' %}">
+            <button id="board-view" type="button" aria-pressed="true" aria-controls="columns"><span data-icon="board"></span>{% translate "Канбан" %}</button>
+            <button id="calendar-view" type="button" aria-pressed="false" aria-controls="calendar"><span data-icon="calendar"></span>{% translate "Календарь" %}</button>
+          </div>
           <div class="filters">
+            <button id="mine-filter" class="button secondary task-filter" type="button" aria-pressed="false"><span data-icon="user"></span>{% translate "Мои задачи" %}</button>
+            <button id="overdue-filter" class="button secondary task-filter" type="button" aria-pressed="false"><span data-icon="clock"></span>{% translate "Просрочено" %}</button>
             <button type="button" id="project-settings" class="button secondary" hidden><span data-icon="settings"></span>{% translate "Проект" %}</button>
             <label class="filter-control"><span data-icon="filter"></span><select id="priority-filter" aria-label="{% translate "Фильтр по приоритету" %}"><option value="">{% translate "Все приоритеты" %}</option><option value="high">{% translate "Высокий" %}</option><option value="medium">{% translate "Средний" %}</option><option value="low">{% translate "Низкий" %}</option></select></label>
             <label class="filter-control"><span data-icon="sort"></span><select id="order-filter" aria-label="{% translate "Сортировка" %}"><option value="-created_at">{% translate "Сначала новые" %}</option><option value="created_at">{% translate "Сначала старые" %}</option><option value="title">{% translate "По названию" %}</option><option value="due_date">{% translate "По сроку" %}</option></select></label>
@@ -45,6 +51,31 @@
         </div>
         <p id="board-message" class="board-message" role="status">{% translate "Загружаем задачи…" %}</p>
         <div id="columns" class="columns" aria-label="{% translate "Колонки статусов" %}"></div>
+        <section id="calendar" class="calendar" aria-labelledby="calendar-month" hidden>
+          <div class="calendar-month">
+            <div class="calendar-header">
+              <h2 id="calendar-month" aria-live="polite"></h2>
+              <div class="calendar-controls">
+                <button id="calendar-today" class="button secondary" type="button">{% translate "Сегодня" %}</button>
+                <button id="calendar-prev" class="icon-button calendar-prev" type="button" aria-label="{% translate 'Предыдущий месяц' %}" data-icon="chevron"></button>
+                <button id="calendar-next" class="icon-button" type="button" aria-label="{% translate 'Следующий месяц' %}" data-icon="chevron"></button>
+              </div>
+            </div>
+            <div class="calendar-weekdays" aria-hidden="true">
+              <span>{% translate "Пн" %}</span><span>{% translate "Вт" %}</span><span>{% translate "Ср" %}</span>
+              <span>{% translate "Чт" %}</span><span>{% translate "Пт" %}</span><span>{% translate "Сб" %}</span><span>{% translate "Вс" %}</span>
+            </div>
+            <div id="calendar-days" class="calendar-days"></div>
+          </div>
+          <aside class="calendar-agenda" aria-labelledby="calendar-day-title">
+            <div class="calendar-agenda-heading">
+              <span class="calendar-agenda-icon" data-icon="calendar"></span>
+              <div><span class="calendar-agenda-caption">{% translate "Расписание на день" %}</span><h3 id="calendar-day-title" aria-live="polite"></h3></div>
+            </div>
+            <div id="calendar-agenda-tasks" class="calendar-agenda-tasks"></div>
+            <button id="calendar-add" class="button primary" type="button"><span data-icon="plus"></span>{% translate "Новая задача" %}</button>
+          </aside>
+        </section>
       </section>
     </main>
   </div>
