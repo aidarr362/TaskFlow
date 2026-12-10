@@ -1,0 +1,11 @@
+{% load i18n %}
+<a class="workspace-project{% if compact %} workspace-project-compact{% endif %}" href="{% url 'board' %}?project={{ project.pk }}">
+  <div class="workspace-project-top">
+    <span class="workspace-project-icon" data-icon="layers"></span>
+    <span class="workspace-project-role">{% if project.owner_id == request.user.pk %}{% translate "Владелец проекта" %}{% elif project.in_team %}{% translate "Участник" %}{% else %}{{ project.owner.username }}{% endif %}</span>
+  </div>
+  <h3>{{ project.name }}</h3>
+  {% if not compact and project.description %}<p>{{ project.description }}</p>{% endif %}
+  <div class="workspace-project-progress"><span>{% translate "Готово" %} <strong>{{ project.completed }}/{{ project.total }}</strong></span><strong>{{ project.completion }}%</strong></div>
+  <progress max="100" value="{{ project.completion }}" aria-label="{% translate 'Прогресс проекта' %}"></progress>
+</a>

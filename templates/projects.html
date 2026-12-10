@@ -1,0 +1,17 @@
+{% extends "workspace.html" %}
+{% load i18n %}
+{% block workspace %}
+<section class="workspace-heading project-page-heading">
+  <div><h1>{% translate "Проекты" %}</h1><p>{% translate "Следите за общим прогрессом и открывайте доску нужного проекта." %}</p></div>
+  <a class="button primary" href="{% url 'board' %}?open=project"><span data-icon="plus"></span>{% translate "Новый проект" %}</a>
+</section>
+<div class="scope-switch" aria-label="{% translate 'Проекты' %}">
+  <a href="{% url 'workspace-projects' %}"{% if not mine %} aria-current="page"{% endif %}>{% translate "Все проекты" %}</a>
+  <a href="?scope=mine"{% if mine %} aria-current="page"{% endif %}>{% translate "Мои проекты" %}</a>
+</div>
+<div class="workspace-project-grid">
+  {% for project in page %}{% include "workspace_project_card.html" %}
+  {% empty %}<p class="workspace-empty">{% translate "Проектов пока нет." %}</p>{% endfor %}
+</div>
+{% include "workspace_pagination.html" %}
+{% endblock %}

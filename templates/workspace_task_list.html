@@ -1,0 +1,18 @@
+{% load i18n %}
+<ul class="workspace-task-list">
+  {% for task in tasks %}
+    <li>
+      <a class="workspace-task" href="{% url 'board' %}?task={{ task.pk }}">
+        <span class="workspace-task-icon {{ task.status }}"><span data-icon="{% if task.status == 'done' %}done{% elif task.status == 'in_progress' %}clock{% else %}inbox{% endif %}"></span></span>
+        <span class="workspace-task-copy"><strong>{{ task.title }}</strong><small>{{ task.project.name }}</small></span>
+        <span class="workspace-task-meta">
+          <span class="workspace-task-status {{ task.status }}">{{ task.get_status_display }}</span>
+          {% if task.due_date %}<small class="{% if task.overdue %}overdue-date{% endif %}">{{ task.due_date|date:"d.m.Y" }}</small>{% endif %}
+        </span>
+        <span class="task-arrow" data-icon="chevron"></span>
+      </a>
+    </li>
+  {% empty %}
+    <li class="workspace-empty">{% translate "Задач в этом списке пока нет." %}</li>
+  {% endfor %}
+</ul>

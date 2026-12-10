@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{{ page_title }} · TaskFlow{% endblock %}
+{% block scripts %}<script src="{% static 'workspace.js' %}" defer></script>{% endblock %}
+{% block body %}
+<div class="app-shell workspace-shell">
+  {% include "sidebar.html" %}
+  <div class="app-main">
+    <header class="topbar workspace-topbar">
+      <button class="icon-button mobile-menu" aria-label="{% translate 'Открыть навигацию' %}" data-close-label="{% translate 'Закрыть навигацию' %}" aria-controls="sidebar" aria-expanded="false" type="button" data-icon="menu"></button>
+      <div class="breadcrumbs"><span data-icon="home"></span><span class="crumb-workspace">{% translate "Рабочая область" %}</span><span class="chevron" data-icon="chevron"></span><strong>{{ page_title }}</strong></div>
+      {% include "language.html" %}
+    </header>
+    <main class="content workspace-content">{% block workspace %}{% endblock %}</main>
+  </div>
+</div>
+{% endblock %}

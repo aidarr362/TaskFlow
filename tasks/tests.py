@@ -224,3 +224,30 @@ class TaskFlowTests(APITestCase):
         self.assertTrue(discussion["checklist"][0]["completed"])
         self.assertEqual(discussion["comments"][0]["author_name"], self.peer.username)
         self.assertEqual(self.client.delete(comment_path).status_code, 204)
+
+    def test_workspace_pages_require_login(self):
+        self.assertRedirects(self.client.get("/"), "/overview/", fetch_redirect_response=False)
+        for url in ("/overview/", "/projects/", "/my-tasks/"):
+            with self.subTest(url=url):
+                self.assertRedirects(self.client.get(url), f"/login/?next={url}")
+
+    def test_workspace_pages_show_project_progress_and_only_personal_tasks(self):
+        Task.objects.create(title="Peer private workload", owner=self.peer, project=self.other_project)
+        Task.objects.create(
+            title="Assigned workspace task", owner=self.peer, assignee=self.member,
+            project=self.other_project, status=Task.Status.IN_PROGRESS,
+        )
+        Task.objects.create(title="Done workspace task", owner=self.member, project=self.project, status="done")
+        self.client.force_login(self.member)
+        overview = self.client.get("/overview/")
+        self.assertContains(overview, "Шолу")
+        self.assertContains(overview, self.project.name)
+        self.assertNotContains(overview, self.other_project.name)
+        self.assertContains(self.client.get("/projects/"), self.other_project.name)
+        self.assertNotContains(self.client.get("/projects/?scope=mine"), self.other_project.name)
+        tasks = self.client.get("/my-tasks/")
+        self.assertContains(tasks, "Assigned workspace task")
+        self.assertNotContains(tasks, "Peer private workload")
+        completed = self.client.get("/my-tasks/?status=done")
+        self.assertContains(completed, "Done workspace task")
+        self.assertNotContains(completed, "Assigned workspace task")

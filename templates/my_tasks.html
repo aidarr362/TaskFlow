@@ -1,0 +1,19 @@
+{% extends "workspace.html" %}
+{% load i18n %}
+{% block workspace %}
+<section class="workspace-heading">
+  <div><h1>{% translate "Мои задачи" %}</h1><p>{% translate "Созданные вами и назначенные вам задачи с их сроками и статусами." %}</p></div>
+  <a class="button primary" href="{% url 'board' %}"><span data-icon="board"></span>{% translate "Открыть доску" %}</a>
+</section>
+<div class="scope-switch" aria-label="{% translate 'Фильтр по статусу' %}">
+  <a href="{% url 'my-tasks' %}"{% if not status %} aria-current="page"{% endif %}>{% translate "Все задачи" %}</a>
+  {% for key,label in statuses %}
+    <a href="?status={{ key }}"{% if status == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a href="?status=overdue"{% if status == "overdue" %} aria-current="page"{% endif %}>{% translate "Просрочено" %}</a>
+</div>
+<div class="workspace-panel tasks-panel">
+  {% include "workspace_task_list.html" with tasks=page %}
+</div>
+{% include "workspace_pagination.html" %}
+{% endblock %}

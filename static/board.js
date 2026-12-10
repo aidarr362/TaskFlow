@@ -777,4 +777,15 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !editor.open) setMenu(false);
 });
 
-refreshBoard();
+async function openInitialView() {
+  await refreshBoard();
+  const query = new URLSearchParams(window.location.search);
+  const task = state.tasks.find(item => item.id === Number(query.get("task")));
+  const project = projectById(task?.project || Number(query.get("project")));
+  if (project) chooseProject(project.id);
+  if (task) openTask(task);
+  else if (query.get("open") === "project") openProject();
+  else if (query.get("open") === "invitations") openInvitations();
+}
+
+openInitialView();

@@ -1,0 +1,31 @@
+{% extends "workspace.html" %}
+{% load i18n %}
+{% block workspace %}
+<section class="overview-hero">
+  <div class="overview-copy">
+    <p class="overview-date"><span data-icon="calendar"></span>{{ today|date:"d.m.Y" }}</p>
+    <h1>{% translate "Добро пожаловать" %}, {{ request.user.first_name|default:request.user.username }}</h1>
+    <p>{% translate "Ближайшие сроки и прогресс ваших проектов на одном экране." %}</p>
+    <a class="button hero-button" href="{% url 'board' %}"><span data-icon="board"></span>{% translate "Открыть доску" %}</a>
+  </div>
+</section>
+<div class="stats overview-stats" aria-label="{% translate 'Статистика по задачам' %}">
+  <div class="stat"><span class="stat-icon" data-icon="layers"></span><div><strong>{{ counts.total }}</strong><small>{% translate "Мои задачи" %}</small></div></div>
+  <div class="stat"><span class="stat-icon in_progress" data-icon="clock"></span><div><strong>{{ counts.in_progress }}</strong><small>{% translate "В работе" %}</small></div></div>
+  <div class="stat"><span class="stat-icon done" data-icon="done"></span><div><strong>{{ counts.completed }}</strong><small>{% translate "Готово" %}</small></div></div>
+  <div class="stat"><span class="stat-icon stat-overdue" data-icon="calendar"></span><div><strong>{{ counts.overdue }}</strong><small>{% translate "Просрочено" %}</small></div></div>
+</div>
+<div class="overview-grid">
+  <section class="workspace-panel">
+    <div class="panel-heading"><h2>{% translate "Ближайшие сроки" %}</h2><a href="{% url 'my-tasks' %}">{% translate "Мои задачи" %}<span data-icon="arrow"></span></a></div>
+    {% include "workspace_task_list.html" with tasks=deadlines %}
+  </section>
+  <section class="workspace-panel">
+    <div class="panel-heading"><h2>{% translate "Мои проекты" %}</h2><a href="{% url 'workspace-projects' %}">{% translate "Все проекты" %}<span data-icon="arrow"></span></a></div>
+    <div class="overview-projects">
+      {% for project in projects %}{% include "workspace_project_card.html" with compact=True %}
+      {% empty %}<p class="workspace-empty">{% translate "У вас пока нет проектов." %}</p>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

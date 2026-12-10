@@ -6,22 +6,7 @@
 {% block body %}
 {% get_current_timezone as TASK_TIME_ZONE %}
 <div class="app-shell" data-time-zone="{{ TASK_TIME_ZONE }}" data-user="{{ request.user.pk }}" data-manager="{{ manager|yesno:'true,false' }}">
-  <aside class="sidebar" id="sidebar" aria-label="{% translate "Навигация" %}">
-    <a class="brand" href="{% url 'board' %}"><span class="brand-mark" aria-hidden="true"></span>TaskFlow<span class="brand-dot">.</span></a>
-    <div class="workspace"><span class="workspace-icon" data-icon="layers"></span><span><strong>{% translate "Моё пространство" %}</strong><small>{% if manager %}{% translate "Администратор" %}{% else %}{% translate "Участник" %}{% endif %}</small></span></div>
-    <nav aria-label="{% translate "Разделы" %}">
-      <p class="nav-heading">{% translate "Рабочая область" %}</p>
-      <button class="nav-item selected" id="all-projects" type="button" aria-current="page"><span data-icon="board"></span>{% translate "Доска задач" %}</button>
-      <div class="nav-heading project-heading">{% translate "Проекты" %} <button type="button" class="icon-button create-project" aria-label="{% translate "Новый проект" %}" title="{% translate "Новый проект" %}" data-icon="plus"></button></div>
-      <div id="project-nav" class="project-nav"></div>
-    </nav>
-    <div class="sidebar-bottom">
-      <button type="button" class="nav-item" id="open-invitations"><span data-icon="inbox"></span>{% translate "Приглашения" %}<span class="invitation-count" id="invitation-count" hidden></span></button>
-      <a class="nav-item" href="/api/"><span data-icon="code"></span>REST API<span class="external" data-icon="external"></span></a>
-      {% if request.user.is_staff %}<a class="nav-item" href="{% url 'admin:index' %}"><span data-icon="settings"></span>{% translate "Администрирование" %}</a>{% endif %}
-      <div class="account"><span class="avatar account-avatar" aria-hidden="true">{{ request.user.username|slice:":2"|upper }}</span><span class="account-name">{{ request.user.username }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="icon-button" aria-label="{% translate "Выйти" %}" title="{% translate "Выйти" %}" data-icon="logout"></button></form></div>
-    </div>
-  </aside>
+  {% include "sidebar.html" with board_mode=True %}
   <div class="app-main">
     <header class="topbar">
       <button class="icon-button mobile-menu" aria-label="{% translate "Открыть навигацию" %}" aria-controls="sidebar" aria-expanded="false" type="button" data-icon="menu"></button>

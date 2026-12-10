@@ -1,0 +1,8 @@
+{% load i18n %}
+{% if page.has_other_pages %}
+<nav class="workspace-pagination" aria-label="{% translate 'Страницы списка' %}">
+  {% if page.has_previous %}<a class="button secondary" href="?page={{ page.previous_page_number }}{% if page_query %}&amp;{{ page_query }}{% endif %}">{% translate "Назад" %}</a>{% endif %}
+  <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="button secondary" href="?page={{ page.next_page_number }}{% if page_query %}&amp;{{ page_query }}{% endif %}">{% translate "Далее" %}</a>{% endif %}
+</nav>
+{% endif %}
